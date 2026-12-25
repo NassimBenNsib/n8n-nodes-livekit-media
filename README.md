@@ -31,7 +31,7 @@ Create a **LiveKit Media API** credential:
 | Server URL | Your project URL, such as `wss://my-project.livekit.cloud` or `https://livekit.example.com`. `wss://` is turned into `https://` for you. |
 | API Key / API Secret | From LiveKit Cloud (**Settings → API Keys**) or your server's `keys` setting |
 
-The node signs a short-lived token (60 seconds) for each call, with only the permission that call needs: `roomRecord` for Egress, `ingressAdmin` for Ingress. The connection test lists egresses, so the key must be allowed to record.
+The node signs a short-lived token (60 seconds) for each call, with only the permission that call needs: `roomRecord` for Egress, `ingressAdmin` for Ingress. The credential refuses to sign a request for any host other than its Server URL. The connection test lists egresses, so the key must be allowed to record.
 
 ### Optional: S3 storage for recordings
 
@@ -59,7 +59,9 @@ Each Record operation has an **Output**:
 - **HLS Segments**: a playlist plus short segments (**Filename Prefix**, **Playlist Name**, **Segment Duration**).
 - **Stream**: live to one or more `rtmp://`, `rtmps://` or `srt://` URLs, such as YouTube or Twitch. All URLs of one egress must use the same protocol.
 
-**Options** adds an encoding preset (`H264_720P_30`, `H264_1080P_60`, portrait presets, …), audio only, video only, and screen share.
+**Options** adds an encoding preset (`H264_720P_30`, `H264_1080P_60`, portrait presets, …), plus options shown only where they apply: audio only and video only (Record Room, Record Web Page), layout (Record Room) and screen share (Record Participant). An option that the chosen recording would ignore is refused, not dropped.
+
+**Update Stream → Stream URLs to Remove** needs the exact URL you added, stream key included. This node shows stream keys as `[hidden]` in its results, so keep the full URLs in your workflow or a credential; a URL containing `[hidden]` is refused with a clear message.
 
 ## Ingress operations
 
@@ -74,9 +76,14 @@ For RTMP and WHIP, the result holds the `url` and `stream_key` to paste into the
 
 ## What the node returns
 
-The node returns LiveKit's answer as it comes, which uses **snake_case**: `egress_id`, `room_name`, `status` (`EGRESS_STARTING`, `EGRESS_ACTIVE`, `EGRESS_COMPLETE`, …), `file_results`, `stream_results`, `ingress_id`, `stream_key`, and so on. **Get Many** returns one n8n item per egress or ingress.
+The node returns LiveKit's answer as it comes, which uses **snake_case**: `egress_id`, `room_name`, `status` (`EGRESS_STARTING`, `EGRESS_ACTIVE`, `EGRESS_COMPLETE`, …), `file_results`, `stream_results`, `ingress_id`, `stream_key`, and so on. **Get Many** returns one n8n item per egress or ingress, following LiveKit's pages until the last one.
 
-Secrets are hidden as `[hidden]` before the result reaches your workflow: S3 keys and other storage credentials, and the stream keys inside the RTMP/SRT destination URLs of an egress. The ingress `stream_key` and `url` are kept, because you need them to start streaming.
+Secrets are hidden as `[hidden]` before the result reaches your workflow:
+
+- S3 keys and other storage credentials, proxy passwords, webhook signing keys and WebSocket export URLs, including in egresses that another app started;
+- the stream key and any `user:password` in the RTMP/SRT destination URLs of an egress, and in any RTMP/SRT URL quoted in an error or details text (LiveKit's error messages too).
+
+The ingress `stream_key` and `url` are kept, because you need them to start streaming.
 
 Errors read like `LiveKit: egress does not exist (not_found, HTTP 404)`. A 401 or 403 adds a hint to check the API key, secret and Server URL. With **Continue On Fail**, the item gets an `error` field instead.
 

@@ -73,7 +73,7 @@ export const egressOperations: INodeProperties = {
 		{
 			name: 'Update Stream',
 			value: 'updateStream',
-			action: 'Add or remove stream ur ls',
+			action: 'Add or remove stream destinations',
 			description: 'Add or remove RTMP or SRT destinations of a running stream',
 		},
 	],
@@ -171,7 +171,8 @@ export const egressFields: INodeProperties[] = [
 		name: 'removeUrls',
 		type: 'string',
 		default: '',
-		description: 'The exact URLs you added before, one per line or separated by commas',
+		description:
+			'The exact URLs you added before, with their stream keys (results of this node show keys as [hidden]), one per line or separated by commas',
 		displayOptions: { show: { ...egress, operation: ['updateStream'] } },
 	},
 	{
@@ -289,6 +290,7 @@ export const egressFields: INodeProperties[] = [
 			{
 				displayName: 'Audio Only',
 				name: 'audioOnly',
+				displayOptions: { show: { '/operation': ['startRoomComposite', 'startWeb'] } },
 				type: 'boolean',
 				default: false,
 				description: 'Whether to record only the audio (room and web page recordings)',
@@ -312,6 +314,7 @@ export const egressFields: INodeProperties[] = [
 			{
 				displayName: 'Layout',
 				name: 'layout',
+				displayOptions: { show: { '/operation': ['startRoomComposite'] } },
 				type: 'string',
 				default: '',
 				placeholder: 'speaker',
@@ -320,6 +323,7 @@ export const egressFields: INodeProperties[] = [
 			{
 				displayName: 'Screen Share',
 				name: 'screenShare',
+				displayOptions: { show: { '/operation': ['startParticipant'] } },
 				type: 'boolean',
 				default: false,
 				description:
@@ -328,6 +332,7 @@ export const egressFields: INodeProperties[] = [
 			{
 				displayName: 'Video Only',
 				name: 'videoOnly',
+				displayOptions: { show: { '/operation': ['startRoomComposite', 'startWeb'] } },
 				type: 'boolean',
 				default: false,
 				description: 'Whether to record only the video (room and web page recordings)',

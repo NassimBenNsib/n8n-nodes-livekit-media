@@ -35,6 +35,9 @@ const START_KINDS: Record<string, EgressKind> = {
 	startTrack: 'track',
 };
 
+/** A safety stop for Get Many, in case a server keeps answering with a next page. */
+const MAX_PAGES = 1000;
+
 interface Call {
 	service: 'Egress' | 'Ingress';
 	method: string;
@@ -90,31 +93,43 @@ export class LiveKitMedia implements INodeType {
 						: await egressCall(this, operation, i);
 				const grant: Grant = call.service === 'Ingress' ? 'ingressAdmin' : 'roomRecord';
 
-				const response = await this.helpers.httpRequestWithAuthentication.call(
-					this,
-					'liveKitMediaApi',
-					{
-						method: 'POST',
-						url: `/twirp/livekit.${call.service}/${call.method}`,
-						headers: { 'Content-Type': 'application/json', [GRANT_HEADER]: grant },
-						body: call.body,
-						json: true,
-						returnFullResponse: true,
-						ignoreHttpStatusErrors: true,
-					},
-				);
-				const status = Number(response.statusCode ?? 200);
-				if (status >= 400) {
-					throw new NodeOperationError(this.getNode(), twirpErrorMessage(status, response.body), {
-						itemIndex: i,
-					});
-				}
-				const data = redactSecrets((response.body ?? {}) as IDataObject);
+				const send = async (body: IDataObject): Promise<IDataObject> => {
+					const response = await this.helpers.httpRequestWithAuthentication.call(
+						this,
+						'liveKitMediaApi',
+						{
+							method: 'POST',
+							url: `/twirp/livekit.${call.service}/${call.method}`,
+							headers: { 'Content-Type': 'application/json', [GRANT_HEADER]: grant },
+							body,
+							json: true,
+							returnFullResponse: true,
+							ignoreHttpStatusErrors: true,
+						},
+					);
+					const status = Number(response.statusCode ?? 200);
+					if (status >= 400) {
+						throw new NodeOperationError(this.getNode(), twirpErrorMessage(status, response.body), {
+							itemIndex: i,
+						});
+					}
+					return redactSecrets((response.body ?? {}) as IDataObject);
+				};
+
 				if (call.list) {
-					const entries = Array.isArray(data.items) ? (data.items as IDataObject[]) : [];
-					for (const entry of entries) results.push({ json: entry, pairedItem: { item: i } });
+					// Get Many follows LiveKit's pages until there is no next page token.
+					let body = call.body;
+					for (let page = 0; page < MAX_PAGES; page++) {
+						const data = await send(body);
+						const entries = Array.isArray(data.items) ? (data.items as IDataObject[]) : [];
+						for (const entry of entries) results.push({ json: entry, pairedItem: { item: i } });
+						const next = (data.next_page_token ?? data.nextPageToken) as IDataObject | undefined;
+						const token = typeof next?.token === 'string' ? next.token : '';
+						if (!token) break;
+						body = { ...call.body, pageToken: { token } };
+					}
 				} else {
-					results.push({ json: data, pairedItem: { item: i } });
+					results.push({ json: await send(call.body), pairedItem: { item: i } });
 				}
 			} catch (error) {
 				if (this.continueOnFail()) {

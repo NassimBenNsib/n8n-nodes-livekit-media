@@ -212,6 +212,34 @@ function onlyIfTrue(
 	return out;
 }
 
+const OPTION_SCOPE: Record<
+	'audioOnly' | 'videoOnly' | 'layout' | 'screenShare',
+	{ label: string; kinds: EgressKind[]; where: string }
+> = {
+	audioOnly: {
+		label: 'Audio Only',
+		kinds: ['roomComposite', 'web'],
+		where: 'Record Room and Record Web Page',
+	},
+	videoOnly: {
+		label: 'Video Only',
+		kinds: ['roomComposite', 'web'],
+		where: 'Record Room and Record Web Page',
+	},
+	layout: { label: 'Layout', kinds: ['roomComposite'], where: 'Record Room' },
+	screenShare: { label: 'Screen Share', kinds: ['participant'], where: 'Record Participant' },
+};
+
+/** Refuses an option the chosen recording would silently ignore. */
+function checkOptionScope(kind: EgressKind, params: StartParams): void {
+	for (const [key, scope] of Object.entries(OPTION_SCOPE)) {
+		const value = params[key as keyof typeof OPTION_SCOPE];
+		const isSet = value === true || (typeof value === 'string' && value.trim() !== '');
+		if (isSet && !scope.kinds.includes(kind))
+			fail(`${scope.label} works only with ${scope.where}; remove it from Options`);
+	}
+}
+
 /** The Twirp method and body that start an egress. */
 export function buildStartEgress(
 	kind: EgressKind,
@@ -220,6 +248,7 @@ export function buildStartEgress(
 	storage?: S3Storage,
 ): { method: string; body: IDataObject } {
 	const method = METHODS[kind] ?? fail(`Unknown egress type "${String(kind)}"`);
+	checkOptionScope(kind, params);
 	if (kind === 'track') {
 		const body: IDataObject = {
 			roomName: required(params.roomName, 'Room Name'),
@@ -273,6 +302,10 @@ export function buildUpdateStreamBody(
 	if (addOutputUrls.length + removeOutputUrls.length === 0)
 		fail('Give at least one stream URL to add or remove');
 	[...addOutputUrls, ...removeOutputUrls].forEach(streamProtocol);
+	if ([...addOutputUrls, ...removeOutputUrls].some((url) => url.includes('[hidden]')))
+		fail(
+			'A stream URL contains [hidden]: this node hides stream keys in its results, so give the full URL with its stream key',
+		);
 	return { egressId: id, addOutputUrls, removeOutputUrls };
 }
 
@@ -351,17 +384,35 @@ const SECRET_KEYS = new Set([
 	'account_key',
 	'assumeRoleExternalId',
 	'assume_role_external_id',
+	'signingKey',
+	'signing_key',
+	'password',
+	'websocketUrl',
+	'websocket_url',
 ]);
 
-/** Hides the stream key: the last path segment of an RTMP URL, or the query of an SRT URL. */
+/**
+ * Hides the stream key of one URL: the last path segment of an RTMP URL (even with a trailing
+ * slash) or the query of an SRT URL, plus any user:password part.
+ */
 function hideStreamKey(url: string): string {
-	if (/^srt:\/\//i.test(url)) return url.replace(/\?.*$/, '?[hidden]');
-	return url.replace(/^(rtmps?:\/\/[^/\s]+\/(?:[^/\s]+\/)*)[^/\s]+$/i, '$1[hidden]');
+	const withoutUser = url.replace(/^([a-z]+:\/\/)[^/\s@]*@/i, '$1[hidden]@');
+	if (/^srt:\/\//i.test(withoutUser)) return withoutUser.replace(/\?.*$/, '?[hidden]');
+	return withoutUser.replace(/^(rtmps?:\/\/[^/\s]+\/(?:[^/\s]+\/)*?)[^/\s]+\/*$/i, '$1[hidden]');
+}
+
+const STREAM_URL_IN_TEXT = /(?:rtmps?|srt):\/\/[^\s"'<>()]+/gi;
+
+/** Hides the stream key of every RTMP or SRT URL quoted inside a longer text. */
+function hideStreamKeysInText(value: string): string {
+	return value.replace(STREAM_URL_IN_TEXT, (url) => hideStreamKey(url));
 }
 
 function redact(value: unknown, inStream: boolean): unknown {
-	if (typeof value === 'string')
-		return inStream && /^(rtmps?|srt):\/\//i.test(value) ? hideStreamKey(value) : value;
+	if (typeof value === 'string') {
+		if (inStream && /^(rtmps?|srt):\/\//i.test(value)) return hideStreamKey(value);
+		return hideStreamKeysInText(value);
+	}
 	if (Array.isArray(value)) return value.map((entry) => redact(entry, inStream));
 	if (typeof value === 'object' && value !== null) {
 		return Object.fromEntries(
@@ -370,6 +421,8 @@ function redact(value: unknown, inStream: boolean): unknown {
 					return [key, '[hidden]'];
 				const streamy =
 					inStream || /^stream/i.test(key) || /urls$/i.test(key) || key === 'destinations';
+				// An ingress URL (outside stream fields) carries no key: the user needs it as is.
+				if (!streamy && key === 'url' && typeof entry === 'string') return [key, entry];
 				return [key, redact(entry, streamy)];
 			}),
 		);
@@ -397,7 +450,7 @@ export function twirpErrorMessage(status: number, body: unknown): string {
 		}
 	}
 	const error = typeof data === 'object' && data !== null ? (data as IDataObject) : {};
-	const message = text(error.msg);
+	const message = hideStreamKeysInText(text(error.msg));
 	const code = text(error.code);
 	let result = message
 		? `LiveKit: ${message} (${code ? `${code}, ` : ''}HTTP ${status})`

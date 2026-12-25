@@ -111,6 +111,12 @@ export class LiveKitMediaApi implements ICredentialType {
 		const headers = { ...(requestOptions.headers ?? {}) } as Record<string, unknown>;
 		const grant = headers[GRANT_HEADER];
 		delete headers[GRANT_HEADER];
+		const baseURL = serverBase(String(credentials.serverUrl ?? ''));
+		// The token must never leave the configured server, even if a request names another host.
+		const url = String(requestOptions.url ?? '');
+		if (/^[a-z][a-z0-9+.-]*:/i.test(url) && new URL(url).origin !== new URL(baseURL).origin) {
+			throw new Error('This LiveKit Media credential can only be used with its Server URL');
+		}
 		const token = signToken(
 			claimsFor(grant),
 			String(credentials.apiKey ?? ''),
@@ -118,7 +124,7 @@ export class LiveKitMediaApi implements ICredentialType {
 		);
 		return {
 			...requestOptions,
-			baseURL: serverBase(String(credentials.serverUrl ?? '')),
+			baseURL,
 			headers: { ...headers, Authorization: `Bearer ${token}` },
 		};
 	}
