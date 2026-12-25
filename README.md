@@ -1,5 +1,7 @@
 # n8n-nodes-livekit-media
 
+![n8n-nodes-livekit-media: record, stream and ingest LiveKit rooms in n8n](https://raw.githubusercontent.com/NassimBenNsib/n8n-nodes-livekit-media/main/assets/banner.png)
+
 > **Unofficial — not affiliated with, endorsed by, or supported by LiveKit.**
 > The LiveKit name belongs to its owner and is used here only to identify the service this node connects to.
 
