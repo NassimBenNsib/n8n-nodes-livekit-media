@@ -1,0 +1,65 @@
+{
+  "name": "n8n-nodes-livekit-media",
+  "version": "0.1.0",
+  "description": "Unofficial n8n node for LiveKit media: record and stream rooms (Egress) and bring streams in (Ingress)",
+  "license": "MIT",
+  "homepage": "https://github.com/NassimBenNsib/n8n-nodes-livekit-media#readme",
+  "keywords": [
+    "n8n-community-node-package",
+    "n8n",
+    "livekit",
+    "egress",
+    "ingress",
+    "recording",
+    "streaming",
+    "rtmp",
+    "whip"
+  ],
+  "author": {
+    "name": "NassimBenNsib",
+    "email": "nassim.bennsib@hotmail.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/NassimBenNsib/n8n-nodes-livekit-media.git"
+  },
+  "scripts": {
+    "build": "n8n-node build",
+    "build:watch": "tsc --watch",
+    "dev": "n8n-node dev",
+    "lint": "n8n-node lint",
+    "lint:fix": "n8n-node lint --fix",
+    "test": "vitest run",
+    "release": "n8n-node release",
+    "prepublishOnly": "n8n-node prerelease"
+  },
+  "files": [
+    "dist",
+    "!dist/tsconfig.tsbuildinfo",
+    "!dist/assets"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "strict": true,
+    "credentials": [
+      "dist/credentials/LiveKitMediaApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/LiveKitMedia/LiveKitMedia.node.js"
+    ]
+  },
+  "devDependencies": {
+    "@n8n/node-cli": "^1.7.4",
+    "eslint": "9.32.0",
+    "prettier": "3.10.3",
+    "release-it": "^21.1.0",
+    "typescript": "5.9.2",
+    "vitest": "^3.2.4"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
